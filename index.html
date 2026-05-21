@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ISO 26262 ASIL-B 芯片设计案例 — 独立安全看门狗 V5</title>
+  <title>ISO 26262 ASIL-B 芯片设计案例 — 独立安全看门狗 V6</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -201,6 +201,10 @@
     section:nth-child(2) { animation-delay: 0.2s; }
     section:nth-child(3) { animation-delay: 0.3s; }
     section:nth-child(4) { animation-delay: 0.4s; }
+    section:nth-child(5) { animation-delay: 0.5s; }
+    section:nth-child(6) { animation-delay: 0.6s; }
+    section:nth-child(7) { animation-delay: 0.7s; }
+    section:nth-child(8) { animation-delay: 0.8s; }
 
     @keyframes fadeInUp {
       to { opacity: 1; transform: translateY(0); }
@@ -711,7 +715,7 @@
 <div id="password-gate">
   <div class="pwd-card">
     <div class="pwd-icon">🔒</div>
-    <div class="pwd-title">ASIL-B 培训材料 V5</div>
+    <div class="pwd-title">ASIL-B 培训材料 V6</div>
     <div class="pwd-desc">本材料为内部培训使用，请输入访问密码</div>
     <input type="password" id="pwd-input" class="pwd-input" placeholder="请输入密码" onkeydown="if(event.key==='Enter')checkPassword()">
     <button class="pwd-btn" onclick="checkPassword()">进入</button>
@@ -720,7 +724,7 @@
 </div>
 
 <header>
-  <div class="badge">ISO 26262 芯片级功能安全培训 · V5</div>
+  <div class="badge">ISO 26262 芯片级功能安全培训 · V6</div>
   <h1>ASIL-B 独立安全看门狗芯片设计案例</h1>
   <p class="subtitle">从安全目标到 RTL 实现：一个最简化的车规芯片功能安全设计全流程解析</p>
 </header>
@@ -746,6 +750,7 @@
 
 <nav>
   <div class="nav-inner">
+    <a href="#decomposition">需求分解</a>
     <a href="#overview" class="active">案例概述</a>
     <a href="#architecture">芯片架构</a>
     <a href="#safety-goals">安全目标</a>
@@ -758,9 +763,122 @@
 </nav>
 
 <main>
+  <!-- 0. Decomposition Overview -->
+  <section id="decomposition">
+    <h2><span class="section-num">1</span>需求分解：从 SG 到 HSR 的完整链路</h2>
+
+    <p>ISO 26262 的功能安全开发遵循<strong>逐层分解</strong>的原则：从整车层面的<strong>安全目标（SG）</strong>出发，经过系统级、技术级，最终落实到可实现的<strong>硬件安全要求（HSR）</strong>。掌握这一分解链路，是芯片功能安全工程师理解需求来源、保证可追溯性的核心能力。</p>
+
+    <h3>ISO 26262 需求层级结构</h3>
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th style="width: 100px;">层级</th>
+          <th style="width: 160px;">需求类型</th>
+          <th>定义与作用</th>
+          <th style="width: 120px;">对应标准</th>
+        </tr>
+        <tr>
+          <td><strong>Level 1</strong></td>
+          <td>安全目标 SG<br>Safety Goal</td>
+          <td>整车层面的抽象安全声明，描述"避免什么危险"，如"避免转向助力失效导致车辆失控"</td>
+          <td>ISO 26262-3 §7</td>
+        </tr>
+        <tr>
+          <td><strong>Level 2</strong></td>
+          <td>功能安全要求 FSR<br>Functional SR</td>
+          <td>将 SG 拆解为功能层面的要求，描述"系统需要做什么"，通常分配给电子电气架构或子系统</td>
+          <td>ISO 26262-4 §6</td>
+        </tr>
+        <tr>
+          <td><strong>Level 3</strong></td>
+          <td>技术安全要求 TSR<br>Technical SR</td>
+          <td>将 FSR 映射到具体技术实现，描述"用什么技术方案做"，涉及硬件、软件、接口和时序的定量要求</td>
+          <td>ISO 26262-4 §6</td>
+        </tr>
+        <tr>
+          <td><strong>Level 4</strong></td>
+          <td>硬件安全要求 HSR<br>Hardware SR</td>
+          <td>TSR 在硬件层面的细化，描述"电路具体怎么实现"，可直接映射到 RTL、模拟电路、版图设计</td>
+          <td>ISO 26262-5 §7</td>
+        </tr>
+      </table>
+    </div>
+
+    <h3>分解原则：为什么需要逐层拆分？</h3>
+    <div class="mech-grid" style="margin-bottom: 16px;">
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">可追溯性 Traceability</div>
+        </div>
+        <div class="mech-desc">每条 HSR 必须能向上追溯到至少一条 TSR，每条 TSR 追溯到至少一条 FSR，最终回溯到 SG。可追溯性矩阵是功能安全审核的关键交付物。</div>
+      </div>
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">可验证性 Verifiability</div>
+        </div>
+        <div class="mech-desc">SG 和 FSR 通常是定性描述，无法直接验证。只有分解到 HSR 层级，才能通过仿真、故障注入、静态分析等手段进行定量验证。</div>
+      </div>
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">ASIL 继承性</div>
+        </div>
+        <div class="mech-desc">父级要求的 ASIL 等级会传递给子级。如果 TSR-01 是 ASIL-B，那么其衍生的所有 HSR（HSR-01a、HSR-01b...）也必须满足 ASIL-B。</div>
+      </div>
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">独立性 Independence</div>
+        </div>
+        <div class="mech-desc">ASIL-B 以上要求冗余通道在需求阶段就必须"分家"。一条 TSR 如果要求双通道校验，必须分解为两条独立的 HSR，各自有独立的实现模块和验证方法。</div>
+      </div>
+    </div>
+
+    <h3>本案例的分解路径示意</h3>
+    <p>下面以本案例中的<strong>"检测 MCU 死机并复位"</strong>为例，展示一条完整的分解链路：</p>
+
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th>层级</th>
+          <th>编号</th>
+          <th>需求内容</th>
+          <th>ASIL</th>
+        </tr>
+        <tr style="background: #dbeafe;">
+          <td><strong>SG</strong></td>
+          <td>SG-01</td>
+          <td>避免遗漏主 MCU 死机故障，防止因未及时复位导致的被控执行器非预期动作</td>
+          <td><span class="tag tag-amber">ASIL-B</span></td>
+        </tr>
+        <tr style="background: #fef3c7;">
+          <td><strong>FSR</strong></td>
+          <td>FSR-01</td>
+          <td>系统应通过独立于主 MCU 的监控单元检测 MCU 心跳丢失，并在检测到故障后 10ms 内触发安全复位</td>
+          <td>ASIL-B</td>
+        </tr>
+        <tr style="background: #dcfce7;">
+          <td><strong>TSR</strong></td>
+          <td>TSR-02</td>
+          <td>必须对心跳信号的频率和占空比进行双独立通道校验（周期计数器 + 脉冲计数器）</td>
+          <td>ASIL-B</td>
+        </tr>
+        <tr style="background: #fce7f3;">
+          <td><strong>HSR</strong></td>
+          <td>HSR-02a</td>
+          <td>实现周期计数器 A，时钟分辨率 ≤ 31.25μs，最大计数范围覆盖 1ms–200ms</td>
+          <td>ASIL-B</td>
+        </tr>
+      </table>
+    </div>
+
+    <p style="margin-top:16px;">
+      <strong>理解要点：</strong>从 SG 到 HSR，需求逐渐从"做什么"变成"怎么做"。SG 用一句话描述整车安全，FSR 定义系统的功能行为，TSR 引入具体技术参数（频率、时间、通道数），HSR 则精确到电路指标（分辨率、计数范围、物理隔离距离）。每一级分解都必须满足<strong>双向追溯</strong>：向上能回答"为什么这么做"，向下能回答"具体怎么实现"。
+    </p>
+  </section>
+
   <!-- 1. Overview -->
   <section id="overview">
-    <h2><span class="section-num">1</span>案例概述</h2>
+    <h2><span class="section-num">2</span>案例概述</h2>
     <p>本案例展示一个用于汽车 ECU 的<strong>独立安全看门狗芯片（External Safety Watchdog）</strong>。该芯片独立于主 MCU 运行，通过持续监控主处理器的心跳 PWM 信号，在检测到异常时立即输出硬件复位，强制系统进入安全状态。</p>
 
     <div class="table-wrap">
@@ -791,7 +909,7 @@
 
   <!-- 2. Architecture -->
   <section id="architecture">
-    <h2><span class="section-num">2</span>芯片内部架构</h2>
+    <h2><span class="section-num">3</span>芯片内部架构</h2>
     <p>整体采用<strong>双通道冗余 + 独立时钟源</strong>的极简架构，数字逻辑规模可控制在 2k 门以内，适合作为功能安全入门教学案例。</p>
 
     <div class="diagram">
@@ -857,7 +975,7 @@
 
   <!-- 3. Safety Goals -->
   <section id="safety-goals">
-    <h2><span class="section-num">3</span>安全目标与技术安全要求</h2>
+    <h2><span class="section-num">4</span>安全目标与技术安全要求</h2>
 
     <div class="table-wrap">
       <table>
@@ -1033,7 +1151,7 @@
 
   <!-- 4. Safety Mechanisms -->
   <section id="mechanisms">
-    <h2><span class="section-num">4</span>五大硬件安全机制</h2>
+    <h2><span class="section-num">5</span>五大硬件安全机制</h2>
     <p>以下安全机制共同确保芯片满足 ASIL-B 对硬件架构指标的要求：<strong>SPFM ≥ 90%，LFM ≥ 60%</strong>。</p>
 
     <div class="mech-grid">
@@ -1091,7 +1209,7 @@
 
   <!-- 5. FMEDA -->
   <section id="fmeda">
-    <h2><span class="section-num">5</span>FMEDA 验证与指标达成</h2>
+    <h2><span class="section-num">6</span>FMEDA 验证与指标达成</h2>
     <p>假设芯片总失效率 <strong>λ_total = 100 FIT</strong>，各故障模式分配如下：</p>
 
     <div class="table-wrap">
@@ -1160,7 +1278,7 @@
 
   <!-- 6. RTL -->
   <section id="rtl">
-    <h2><span class="section-num">6</span>RTL 设计核心片段</h2>
+    <h2><span class="section-num">7</span>RTL 设计核心片段</h2>
     <p>以下 Verilog 代码展示了双独立计数器、窗口比较与安全输出的极简实现（不含综合约束与 UPF）：</p>
 
     <div class="code-block">
@@ -1231,7 +1349,7 @@
 
   <!-- 7. Summary -->
   <section id="summary">
-    <h2><span class="section-num">7</span>培训总结</h2>
+    <h2><span class="section-num">8</span>培训总结</h2>
     <ul class="summary-list">
       <li><strong>功能安全≠复杂：</strong>ASIL-B 可通过成熟的独立时钟 + 双通道冗余 + 自检组合实现，无需昂贵的锁步 CPU 或 TMR。</li>
       <li><strong>独立性是关键：</strong>安全机制必须与功能系统（主 MCU）在时钟、电源、复位上保持物理隔离，避免共因失效。</li>
@@ -1522,7 +1640,7 @@
       gate.style.opacity = '0';
       gate.style.transition = 'opacity 0.5s ease';
       setTimeout(() => { gate.style.display = 'none'; }, 500);
-      localStorage.setItem('watchdog_v5_auth', 'true');
+      localStorage.setItem('watchdog_v6_auth', 'true');
     } else {
       error.style.display = 'block';
       document.getElementById('pwd-input').value = '';
@@ -1530,7 +1648,7 @@
     }
   }
 
-  if (localStorage.getItem('watchdog_v5_auth') === 'true') {
+  if (localStorage.getItem('watchdog_v6_auth') === 'true') {
     document.getElementById('password-gate').style.display = 'none';
   }
 
