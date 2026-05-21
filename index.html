@@ -914,6 +914,121 @@
         </tr>
       </table>
     </div>
+
+    <h3>TSR → HSR 硬件分解（ISO 26262-5 §7）</h3>
+    <p>ISO 26262-5 要求将技术安全要求（TSR）<strong>逐条分解</strong>为硬件安全要求（HSR）。每条 HSR 必须<b>可验证、可度量</b>，并能直接映射到具体的硬件电路模块。以下是本案例的完整分解链路：</p>
+
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th style="width:60px;">TSR</th>
+          <th style="width:80px;">HSR 编号</th>
+          <th>硬件安全要求 (HSR)</th>
+          <th style="width:90px;">实现模块</th>
+          <th style="width:70px;">验证方式</th>
+        </tr>
+        <!-- TSR-01 -->
+        <tr>
+          <td rowspan="3" style="vertical-align:middle;font-weight:700;">TSR-01</td>
+          <td>HSR-01a</td>
+          <td>片内 RC 振荡器须使用独立电源域，与主 MCU 的 PLL/XTAL 物理隔离，防止电源噪声耦合导致的共因时钟失效</td>
+          <td>模拟 / PMU</td>
+          <td>Fault Injection</td>
+        </tr>
+        <tr>
+          <td>HSR-01b</td>
+          <td>振荡器频率容差在 PVT 全角下须 ≤ ±15%（未 Trim）或 ≤ ±5%（Trim 后），保证窗口比较器的时间基准精度</td>
+          <td>RC OSC</td>
+          <td>Monte Carlo 仿真</td>
+        </tr>
+        <tr>
+          <td>HSR-01c</td>
+          <td>时钟树不得包含任何来源于主 MCU 域的时钟分支，布局布线须有 ≥ 50μm 的隔离间距</td>
+          <td>后端 / 版图</td>
+          <td>DRC / LVS 检查</td>
+        </tr>
+        <!-- TSR-02 -->
+        <tr>
+          <td rowspan="3" style="vertical-align:middle;font-weight:700;">TSR-02</td>
+          <td>HSR-02a</td>
+          <td>实现周期计数器 A（测量相邻心跳上升沿间隔），时钟分辨率 ≤ 31.25μs（32kHz 单周期），最大计数范围覆盖 1ms–200ms</td>
+          <td>数字逻辑</td>
+          <td>定向功能仿真</td>
+        </tr>
+        <tr>
+          <td>HSR-02b</td>
+          <td>实现脉冲计数器 B（在可配置时间窗口内统计心跳边沿数），与计数器 A 使用独立的寄存器组和使能路径，防止单点故障同时破坏两个通道</td>
+          <td>数字逻辑</td>
+          <td>Fault Injection</td>
+        </tr>
+        <tr>
+          <td>HSR-02c</td>
+          <td>窗口比较器输出三态判断——"有效"（窗口内）、"过早"（早于窗口下限）、"过晚/丢失"（晚于窗口上限或无脉冲），窗口上下限可寄存器配置</td>
+          <td>数字逻辑</td>
+          <td>定向功能仿真</td>
+        </tr>
+        <!-- TSR-03 -->
+        <tr>
+          <td rowspan="2" style="vertical-align:middle;font-weight:700;">TSR-03</td>
+          <td>HSR-03a</td>
+          <td>RC 延迟链 + 模拟电压比较器构成异步时钟监控器：延迟链对振荡器输出延时 τ，比较器在延时前后分别采样，差值持续为零判定时钟停止</td>
+          <td>模拟 / 混合信号</td>
+          <td>Fault Injection</td>
+        </tr>
+        <tr>
+          <td>HSR-03b</td>
+          <td>时钟停止检测结果为"真"时，<strong>组合逻辑路径</strong>直接拉低 safe_state_n 输出（不依赖任何时钟边沿），响应时间 ≤ 2 个振荡器周期（≈ 62.5μs）</td>
+          <td>模拟 + 数字</td>
+          <td>模拟故障注入</td>
+        </tr>
+        <!-- TSR-04 -->
+        <tr>
+          <td rowspan="2" style="vertical-align:middle;font-weight:700;">TSR-04</td>
+          <td>HSR-04a</td>
+          <td>上电复位释放后，BIST 状态机自动执行：① 注入已知故障心跳 → ② 验证双计数器均检出故障 → ③ 确认 fault_n 翻转 → ④ 恢复正常工作模式。全程 ≤ 500μs</td>
+          <td>数字逻辑</td>
+          <td>Gate-level 仿真</td>
+        </tr>
+        <tr>
+          <td>HSR-04b</td>
+          <td>BIST 覆盖范围须包含：计数器 A、计数器 B、窗口比较器、复位输出驱动链、safe_state_n 输出路径。覆盖率 ≥ 90%（由 FMEDA 确认）</td>
+          <td>数字逻辑 / DFT</td>
+          <td>Fault 覆盖率分析</td>
+        </tr>
+        <!-- TSR-05 -->
+        <tr>
+          <td rowspan="2" style="vertical-align:middle;font-weight:700;">TSR-05</td>
+          <td>HSR-05a</td>
+          <td>复位输出引脚须通过独立的输入缓冲器（与输出驱动物理分离）回读至内部寄存器，与期望输出值进行逐周期比较</td>
+          <td>数字 / IO</td>
+          <td>Fault Injection</td>
+        </tr>
+        <tr>
+          <td>HSR-05b</td>
+          <td>回读值与期望值不匹配（如输出级对地短路、对电源短路、开路）时，须在 ≤ 3 个时钟周期内触发 fault_n 降为低电平</td>
+          <td>数字逻辑</td>
+          <td>模拟故障注入</td>
+        </tr>
+        <!-- TSR-06 -->
+        <tr>
+          <td rowspan="2" style="vertical-align:middle;font-weight:700;">TSR-06</td>
+          <td>HSR-06a</td>
+          <td>实现数字去抖计数器：输入信号连续 N=4 次（在 32kHz 下 ≈ 125μs）采样为同一电平时才更新内部状态。任一采样不一致则计数器复位，确保亚微秒级毛刺被滤除</td>
+          <td>数字逻辑</td>
+          <td>定向功能仿真</td>
+        </tr>
+        <tr>
+          <td>HSR-06b</td>
+          <td>去抖计数器受独立时钟监控器保护——若自身时钟停止，滤波器输出默认保持上一次有效状态（而非不确定值），避免时钟失效导致滤波器"冻结"在错误电平</td>
+          <td>数字逻辑</td>
+          <td>Fault Injection</td>
+        </tr>
+      </table>
+    </div>
+
+    <p style="margin-top:16px;font-size:0.9rem;color:var(--text-light);">
+      <strong>分解原则总结：</strong>每条 TSR 至少衍生 2 条 HSR，形成"一对多"的可追溯链路。HSR 的验证方式覆盖仿真、故障注入和物理检查三个层级，确保从需求到门级的完整闭环。
+    </p>
   </section>
 
   <!-- 4. Safety Mechanisms -->
