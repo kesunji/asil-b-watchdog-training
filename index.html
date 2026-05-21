@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ISO 26262 ASIL-B 芯片设计案例 — 独立安全看门狗 V5</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --secondary: #f59e0b;
+      --success: #059669;
+      --danger: #dc2626;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #334155;
+      --text-light: #64748b;
+      --border: #e2e8f0;
+      --code-bg: #0f172a;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      scroll-behavior: smooth;
+    }
+
+    body.modal-open { overflow: hidden; }
+
+    /* Password Gate */
+    #password-gate {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pwd-card {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      max-width: 400px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+    }
+
+    .pwd-icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .pwd-title { margin: 0 0 8px; font-size: 1.4rem; color: #0f172a; font-weight: 700; }
+    .pwd-desc { color: #64748b; margin-bottom: 28px; font-size: 0.9rem; }
+    .pwd-input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 2px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 12px;
+      outline: none;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+    }
+    .pwd-input:focus { border-color: var(--primary); }
+    .pwd-btn {
+      width: 100%;
+      padding: 12px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .pwd-btn:hover { background: var(--primary-dark); }
+    .pwd-error {
+      color: #dc2626;
+      font-size: 0.85rem;
+      margin-top: 12px;
+      display: none;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+      color: white;
+      padding: 60px 24px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    header::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255,255,255,0.1) 1px, transparent 1px);
+      background-size: 20px 20px;
+      opacity: 0.3;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.2);
+      backdrop-filter: blur(4px);
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 16px;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 12px; position: relative; }
+    .subtitle { font-size: 1.1rem; opacity: 0.9; max-width: 600px; margin: 0 auto; position: relative; }
+
+    /* Quick Stats */
+    .quick-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      max-width: 900px;
+      margin: -30px auto 0;
+      padding: 0 24px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+      border: 1px solid var(--border);
+      transition: transform 0.2s;
+    }
+
+    .stat-card:hover { transform: translateY(-4px); }
+    .stat-value { font-size: 1.8rem; font-weight: 800; color: var(--primary); }
+    .stat-label { font-size: 0.85rem; color: var(--text-light); margin-top: 4px; }
+
+    /* Navigation */
+    nav {
+      position: sticky;
+      top: 0;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      z-index: 100;
+      padding: 0 24px;
+    }
+
+    .nav-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-inner::-webkit-scrollbar { display: none; }
+
+    .nav-inner a {
+      padding: 14px 16px;
+      text-decoration: none;
+      color: var(--text-light);
+      font-size: 0.9rem;
+      font-weight: 500;
+      white-space: nowrap;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .nav-inner a:hover, .nav-inner a.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    /* Main Content */
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }
+
+    section { margin-bottom: 64px; opacity: 0; transform: translateY(20px); animation: fadeInUp 0.6s forwards; }
+    section:nth-child(1) { animation-delay: 0.1s; }
+    section:nth-child(2) { animation-delay: 0.2s; }
+    section:nth-child(3) { animation-delay: 0.3s; }
+    section:nth-child(4) { animation-delay: 0.4s; }
+
+    @keyframes fadeInUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h2 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #0f172a;
+    }
+
+    .section-num {
+      background: var(--primary);
+      color: white;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    h3 { font-size: 1.2rem; font-weight: 600; margin: 24px 0 12px; color: #1e293b; }
+
+    p { margin-bottom: 12px; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin: 16px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      font-size: 0.95rem;
+    }
+
+    th {
+      background: #f1f5f9;
+      padding: 12px 16px;
+      text-align: left;
+      font-weight: 600;
+      color: #475569;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .tag-blue { background: #dbeafe; color: #1d4ed8; }
+    .tag-green { background: #d1fae5; color: #065f46; }
+    .tag-amber { background: #fef3c7; color: #92400e; }
+    .tag-red { background: #fee2e2; color: #991b1b; }
+
+    /* Architecture Diagram */
+    .diagram {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      margin: 20px 0;
+    }
+
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      max-width: 520px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .arch-box {
+      background: white;
+      border: 2px solid #93c5fd;
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.95rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .arch-box .sub {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-light);
+      margin-top: 2px;
+    }
+
+    .arch-box.full { grid-column: 1 / -1; justify-self: center; min-width: 180px; }
+    .arch-box.primary { border-color: var(--primary); background: #eff6ff; }
+    .arch-box.success { border-color: var(--success); background: #ecfdf5; }
+    .arch-box.danger { border-color: var(--danger); background: #fef2f2; }
+    .arch-box.warning { border-color: var(--secondary); background: #fffbeb; }
+
+    .arrow-down {
+      grid-column: 1 / -1;
+      justify-self: center;
+      color: #94a3b8;
+      font-size: 1.4rem;
+      line-height: 1;
+      padding: 4px 0;
+    }
+
+    .arrow-merge {
+      grid-column: 1 / -1;
+      justify-self: center;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #94a3b8;
+      font-size: 1.2rem;
+      padding: 4px 0;
+    }
+
+    /* Deep Dive Cards */
+    .deep-dive-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .deep-dive-card {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .deep-dive-card:hover {
+      background: #dbeafe;
+      transform: translateX(4px);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
+    }
+
+    .deep-dive-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #1e40af;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .deep-dive-desc {
+      font-size: 0.85rem;
+      color: var(--text-light);
+    }
+
+    .deep-dive-hint {
+      font-size: 0.8rem;
+      color: var(--text-light);
+      margin-top: 12px;
+      font-style: italic;
+    }
+
+    /* Discussion Section */
+    .discussion-wrap {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 12px;
+      padding: 28px;
+      margin-top: 16px;
+    }
+
+    .discussion-wrap .deep-dive-card {
+      background: white;
+      border: 1px solid #fde68a;
+      border-left: 4px solid var(--secondary);
+    }
+
+    .discussion-wrap .deep-dive-card:hover {
+      background: #fff7ed;
+      border-color: #fbbf24;
+    }
+
+    .discussion-wrap .deep-dive-title {
+      color: #92400e;
+    }
+
+    /* Mechanism Cards */
+    .mech-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .mech-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mech-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--primary);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .mech-card:hover {
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+      border-color: #bfdbfe;
+      transform: translateY(-2px);
+    }
+
+    .mech-card:hover::before { opacity: 1; }
+
+    .mech-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .mech-title { font-weight: 700; font-size: 1rem; color: #0f172a; }
+    .mech-dc {
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .mech-desc { font-size: 0.9rem; color: var(--text-light); line-height: 1.6; }
+
+    /* FMEDA Dashboard */
+    .fmeda-dash {
+      display: flex;
+      gap: 32px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin: 24px 0;
+    }
+
+    .gauge-wrap { text-align: center; }
+
+    .gauge {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: conic-gradient(var(--success) 0% var(--p), var(--border) var(--p) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin: 0 auto 12px;
+      transition: background 1.5s ease-out;
+    }
+
+    .gauge::before {
+      content: '';
+      width: 110px;
+      height: 110px;
+      background: white;
+      border-radius: 50%;
+      position: absolute;
+    }
+
+    .gauge-text {
+      position: relative;
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--success);
+    }
+
+    .gauge-label { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .gauge-threshold { font-size: 0.8rem; color: var(--text-light); margin-top: 4px; }
+
+    /* Code Block */
+    .code-block {
+      background: var(--code-bg);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 16px 0;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    .code-header {
+      background: #1e293b;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #334155;
+    }
+
+    .code-title { color: #94a3b8; font-size: 0.85rem; font-weight: 600; }
+
+    .code-copy {
+      background: #334155;
+      color: #e2e8f0;
+      border: none;
+      padding: 4px 12px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .code-copy:hover { background: #475569; }
+
+    pre {
+      padding: 20px;
+      overflow-x: auto;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+
+    .kw { color: #c678dd; } /* keyword */
+    .ty { color: #e5c07b; } /* type */
+    .nu { color: #d19a66; } /* number */
+    .st { color: #98c379; } /* string */
+    .cm { color: #5c6370; font-style: italic; } /* comment */
+    .op { color: #56b6c2; } /* operator */
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+      opacity: 1;
+    }
+
+    .modal-content {
+      background: white;
+      border-radius: 12px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 32px;
+      position: relative;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+      transform: scale(0.95);
+      transition: transform 0.3s ease;
+    }
+
+    .modal-overlay.active .modal-content {
+      transform: scale(1);
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 16px;
+      right: 20px;
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      color: var(--text-light);
+      cursor: pointer;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+
+    .modal-close:hover { background: #f1f5f9; color: #0f172a; }
+
+    .modal-content h3 {
+      font-size: 1.3rem;
+      color: #0f172a;
+      margin-bottom: 16px;
+      padding-right: 32px;
+    }
+
+    .modal-content h4 {
+      font-size: 1.05rem;
+      color: #1e40af;
+      margin: 20px 0 8px;
+    }
+
+    .modal-content p {
+      font-size: 0.95rem;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    .modal-content ul {
+      margin-left: 20px;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .modal-content li { margin-bottom: 6px; }
+
+    .modal-content .code-block { margin: 12px 0; }
+
+    .modal-content .code-block pre { padding: 16px; font-size: 0.85rem; }
+
+    .modal-callout {
+      background: #fffbeb;
+      border-left: 4px solid var(--secondary);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 12px 0;
+      font-size: 0.9rem;
+      color: #78350f;
+    }
+
+    .modal-answer {
+      background: #ecfdf5;
+      border-left: 4px solid var(--success);
+      padding: 14px 18px;
+      border-radius: 0 10px 10px 0;
+      margin: 16px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #065f46;
+    }
+
+    /* Summary */
+    .summary-list {
+      background: #eff6ff;
+      border-left: 4px solid var(--primary);
+      padding: 20px 24px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .summary-list li { margin-bottom: 10px; list-style-position: inside; }
+    .summary-list li:last-child { margin-bottom: 0; }
+
+    footer {
+      text-align: center;
+      padding: 40px 24px;
+      color: var(--text-light);
+      font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 640px) {
+      h1 { font-size: 1.6rem; }
+      .arch-grid { gap: 12px; }
+      .arch-box { padding: 10px; font-size: 0.85rem; }
+      .fmeda-dash { gap: 20px; }
+      pre { padding: 14px; font-size: 0.8rem; }
+      .modal-content { padding: 24px 20px; max-height: 90vh; }
+      .discussion-wrap { padding: 20px; }
+      .pwd-card { padding: 28px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Password Gate -->
+<div id="password-gate">
+  <div class="pwd-card">
+    <div class="pwd-icon">🔒</div>
+    <div class="pwd-title">ASIL-B 培训材料 V5</div>
+    <div class="pwd-desc">本材料为内部培训使用，请输入访问密码</div>
+    <input type="password" id="pwd-input" class="pwd-input" placeholder="请输入密码" onkeydown="if(event.key==='Enter')checkPassword()">
+    <button class="pwd-btn" onclick="checkPassword()">进入</button>
+    <div id="pwd-error" class="pwd-error">密码错误，请重新输入</div>
+  </div>
+</div>
+
+<header>
+  <div class="badge">ISO 26262 芯片级功能安全培训 · V5</div>
+  <h1>ASIL-B 独立安全看门狗芯片设计案例</h1>
+  <p class="subtitle">从安全目标到 RTL 实现：一个最简化的车规芯片功能安全设计全流程解析</p>
+</header>
+
+<div class="quick-stats">
+  <div class="stat-card">
+    <div class="stat-value">ASIL-B</div>
+    <div class="stat-label">功能安全等级</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">92%</div>
+    <div class="stat-label">SPFM 单点故障度量</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">83%</div>
+    <div class="stat-label">LFM 潜伏故障度量</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">32kHz</div>
+    <div class="stat-label">独立监控时钟</div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#overview" class="active">案例概述</a>
+    <a href="#architecture">芯片架构</a>
+    <a href="#safety-goals">安全目标</a>
+    <a href="#mechanisms">安全机制</a>
+    <a href="#fmeda">FMEDA</a>
+    <a href="#rtl">RTL设计</a>
+    <a href="#summary">总结</a>
+    <a href="#discussion">课后讨论</a>
+  </div>
+</nav>
+
+<main>
+  <!-- 1. Overview -->
+  <section id="overview">
+    <h2><span class="section-num">1</span>案例概述</h2>
+    <p>本案例展示一个用于汽车 ECU 的<strong>独立安全看门狗芯片（External Safety Watchdog）</strong>。该芯片独立于主 MCU 运行，通过持续监控主处理器的心跳 PWM 信号，在检测到异常时立即输出硬件复位，强制系统进入安全状态。</p>
+
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th style="width: 140px;">项目</th>
+          <th>说明</th>
+        </tr>
+        <tr>
+          <td>芯片定位</td>
+          <td>独立功能安全监控器（Safety Element out of Context）</td>
+        </tr>
+        <tr>
+          <td>典型应用</td>
+          <td>车身域控制器、车门/车窗 ECU、座椅控制模块</td>
+        </tr>
+        <tr>
+          <td>核心功能</td>
+          <td>接收主 MCU 周期性喂狗信号 → 实时校验 → 异常时输出复位</td>
+        </tr>
+        <tr>
+          <td>设计哲学</td>
+          <td>功能单一、安全目标清晰、安全机制成熟可验证</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 2. Architecture -->
+  <section id="architecture">
+    <h2><span class="section-num">2</span>芯片内部架构</h2>
+    <p>整体采用<strong>双通道冗余 + 独立时钟源</strong>的极简架构，数字逻辑规模可控制在 2k 门以内，适合作为功能安全入门教学案例。</p>
+
+    <div class="diagram">
+      <div class="arch-grid">
+        <div class="arch-box full primary">
+          喂狗输入 <span class="sub">PWM Heartbeat</span>
+        </div>
+        <div class="arrow-down">▼</div>
+
+        <div class="arch-box full">
+          毛刺滤波器 <span class="sub">Glitch Filter (&lt;1μs)</span>
+        </div>
+        <div class="arrow-down">▼</div>
+
+        <div class="arch-box primary">
+          周期计数器 A <span class="sub">独立时钟 clk_iso</span>
+        </div>
+        <div class="arch-box primary">
+          脉宽计数器 B <span class="sub">独立时钟 clk_iso</span>
+        </div>
+
+        <div class="arrow-merge">▼&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;▼</div>
+
+        <div class="arch-box full warning">
+          窗口比较器 <span class="sub">双阈值判定 [MIN, MAX]</span>
+        </div>
+        <div class="arrow-down">▼</div>
+
+        <div class="arch-box danger">
+          复位输出 RST <span class="sub">低有效 · Open-Drain</span>
+        </div>
+        <div class="arch-box success">
+          故障指示 ERR <span class="sub">状态反馈</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>关键设计约束</h3>
+    <ul style="margin-left: 20px; color: var(--text-light);">
+      <li>片内集成独立 RC 振荡器，与主 MCU 时钟域完全物理隔离</li>
+      <li>复位输出引脚内部回读到监控逻辑，检测输出级 stuck-at 故障</li>
+      <li>所有安全相关寄存器在上电时执行自检（POST）</li>
+      <li>输入信号经<strong>数字去抖计数器</strong>滤波，消除亚微秒级电源/EMI 毛刺</li>
+      <li>片内<strong>模拟时钟监视器</strong>实时守护独立振荡器，停振时通过异步组合逻辑强制输出复位</li>
+    </ul>
+
+    <div class="deep-dive-hint">以下三处为培训中的常见追问点，点击卡片可展开详细设计原理与代码：</div>
+    <div class="deep-dive-grid">
+      <div class="deep-dive-card" onclick="openModal('modal-rc')">
+        <div class="deep-dive-title">🔍 车规 RC 振荡器的模拟设计要点</div>
+        <div class="deep-dive-desc">修调阵列、时钟监视器、物理隔离与故障安全偏置设计</div>
+      </div>
+      <div class="deep-dive-card" onclick="openModal('modal-glitch')">
+        <div class="deep-dive-title">🔍 毛刺滤波器是如何实现的？</div>
+        <div class="deep-dive-desc">数字去抖计数器 vs 模拟 RC，含可综合 RTL 与参数选择</div>
+      </div>
+      <div class="deep-dive-card" onclick="openModal('modal-clock')">
+        <div class="deep-dive-title">🔍 独立时钟失效了怎么办？</div>
+        <div class="deep-dive-desc">混合信号时钟监视器设计、异步安全输出原理与更新版 RTL</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Safety Goals -->
+  <section id="safety-goals">
+    <h2><span class="section-num">3</span>安全目标与技术安全要求</h2>
+
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th style="width: 100px;">编号</th>
+          <th>内容</th>
+          <th style="width: 100px;">ASIL</th>
+        </tr>
+        <tr>
+          <td><strong>SG-01</strong></td>
+          <td>避免遗漏主 MCU 死机故障，防止因未及时复位导致的被控执行器非预期动作</td>
+          <td><span class="tag tag-amber">ASIL-B</span></td>
+        </tr>
+      </table>
+    </div>
+
+    <h3>衍生技术安全要求</h3>
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th style="width: 80px;">编号</th>
+          <th>技术安全要求 (TSR)</th>
+          <th style="width: 120px;">分配给</th>
+        </tr>
+        <tr>
+          <td>TSR-01</td>
+          <td>必须采用与主 MCU 物理独立的时钟源，防止共因失效</td>
+          <td>模拟 / 时钟</td>
+        </tr>
+        <tr>
+          <td>TSR-02</td>
+          <td>必须对心跳信号的频率和占空比进行双独立通道校验</td>
+          <td>数字逻辑</td>
+        </tr>
+        <tr>
+          <td>TSR-03</td>
+          <td>必须检测自身时钟失效，并在失效时默认进入安全状态</td>
+          <td>模拟 / 时钟</td>
+        </tr>
+        <tr>
+          <td>TSR-04</td>
+          <td>必须在启动阶段执行自检，验证检测路径完整性</td>
+          <td>数字逻辑</td>
+        </tr>
+        <tr>
+          <td>TSR-05</td>
+          <td>必须对复位输出进行回读诊断，检测输出级单点故障</td>
+          <td>数字 / IO</td>
+        </tr>
+        <tr>
+          <td>TSR-06</td>
+          <td>输入信号须经过滤除亚微秒级毛刺的滤波处理，防止误触发</td>
+          <td>数字逻辑</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. Safety Mechanisms -->
+  <section id="mechanisms">
+    <h2><span class="section-num">4</span>五大硬件安全机制</h2>
+    <p>以下安全机制共同确保芯片满足 ASIL-B 对硬件架构指标的要求：<strong>SPFM ≥ 90%，LFM ≥ 60%</strong>。</p>
+
+    <div class="mech-grid">
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">① 独立片内 RC 振荡器</div>
+          <div class="mech-dc">DC 90%</div>
+        </div>
+        <div class="mech-desc">
+          采用独立工艺角设计的 RC 振荡器（如 32kHz），与主 MCU 时钟在物理层面隔离，消除时钟共因失效风险。
+        </div>
+      </div>
+
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">② 双计数器 + 窗口比较</div>
+          <div class="mech-dc">DC 90%</div>
+        </div>
+        <div class="mech-desc">
+          周期计数器 A 与脉宽计数器 B 独立运行、交叉验证。单一计数器卡滞将被另一通道与窗口比较器联合检测。
+        </div>
+      </div>
+
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">③ 输出回读 Read-back</div>
+          <div class="mech-dc">DC 90%</div>
+        </div>
+        <div class="mech-desc">
+          复位输出引脚通过内部回读路径连接到监控逻辑，实时检测输出驱动器 stuck-at 高电平的致命单点故障。
+        </div>
+      </div>
+
+      <div class="mech-card">
+        <div class="mech-header">
+          <div class="mech-title">④ 时钟失效检测器</div>
+          <div class="mech-dc">DC 60%</div>
+        </div>
+        <div class="mech-desc">
+          持续监控片内独立时钟。若检测到时钟停振或频率偏移超限，立即触发安全状态（输出复位）。
+        </div>
+      </div>
+
+      <div class="mech-card" style="grid-column: 1 / -1;">
+        <div class="mech-header">
+          <div class="mech-title">⑤ 上电自检 POST</div>
+          <div class="mech-dc">DC 90%</div>
+        </div>
+        <div class="mech-desc">
+          启动时向检测链路注入已知故障（如模拟心跳异常），验证窗口比较器、计数器和输出路径的功能完整性，将潜伏故障转化为可检测故障。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. FMEDA -->
+  <section id="fmeda">
+    <h2><span class="section-num">5</span>FMEDA 验证与指标达成</h2>
+    <p>假设芯片总失效率 <strong>λ_total = 100 FIT</strong>，各故障模式分配如下：</p>
+
+    <div class="table-wrap">
+      <table>
+        <tr>
+          <th>故障描述</th>
+          <th style="width: 80px;">FIT</th>
+          <th>安全机制覆盖</th>
+          <th style="width: 120px;">归类</th>
+        </tr>
+        <tr>
+          <td>周期计数器卡滞在"正常值"</td>
+          <td>20</td>
+          <td>脉宽计数器 + 窗口比较器联合检测 → 安全状态</td>
+          <td><span class="tag tag-green">已覆盖</span></td>
+        </tr>
+        <tr>
+          <td>复位输出驱动 stuck-at-H</td>
+          <td>15</td>
+          <td>输出回读路径检测 → 安全状态</td>
+          <td><span class="tag tag-green">已覆盖</span></td>
+        </tr>
+        <tr>
+          <td>独立时钟停振</td>
+          <td>10</td>
+          <td>模拟时钟监视器检测 → clk_alive=0 → 强制复位</td>
+          <td><span class="tag tag-green">已覆盖</span></td>
+        </tr>
+        <tr>
+          <td>自检逻辑无法启动</td>
+          <td>12</td>
+          <td>POST 上电时验证链路，检测其中 10 FIT</td>
+          <td><span class="tag tag-blue">部分覆盖</span></td>
+        </tr>
+        <tr>
+          <td>残余未检测故障（残余）</td>
+          <td><strong>8</strong></td>
+          <td>无</td>
+          <td><span class="tag tag-red">残余 SPF</span></td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="fmeda-dash">
+      <div class="gauge-wrap">
+        <div class="gauge" id="gauge-spfm" style="--p: 0%">
+          <div class="gauge-text" id="val-spfm">0%</div>
+        </div>
+        <div class="gauge-label">SPFM 单点故障度量</div>
+        <div class="gauge-threshold">ASIL-B 要求 ≥ 90%</div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="gauge" id="gauge-lfm" style="--p: 0%">
+          <div class="gauge-text" id="val-lfm">0%</div>
+        </div>
+        <div class="gauge-label">LFM 潜伏故障度量</div>
+        <div class="gauge-threshold">ASIL-B 要求 ≥ 60%</div>
+      </div>
+    </div>
+
+    <p style="text-align: center; color: var(--text-light); font-size: 0.9rem;">
+      计算：<strong>SPFM</strong> = 1 - (8/100) = <strong style="color: var(--success);">92%</strong> &nbsp;|&nbsp;
+      <strong>LFM</strong> = 10/12 ≈ <strong style="color: var(--success);">83%</strong>
+    </p>
+  </section>
+
+  <!-- 6. RTL -->
+  <section id="rtl">
+    <h2><span class="section-num">6</span>RTL 设计核心片段</h2>
+    <p>以下 Verilog 代码展示了双独立计数器、窗口比较与安全输出的极简实现（不含综合约束与 UPF）：</p>
+
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-title">safety_watchdog.v</span>
+        <button class="code-copy" onclick="copyCode()">复制</button>
+      </div>
+      <pre id="code-content"><span class="cm">// ASIL-B Independent Safety Watchdog</span>
+<span class="kw">module</span> <span class="ty">safety_watchdog</span> (
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">clk_iso</span>,      <span class="cm">// 独立片内振荡器 (32kHz)</span>
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">rst_n</span>,        <span class="cm">// 外部硬复位</span>
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">pwm_in</span>,       <span class="cm">// 主MCU心跳输入</span>
+    <span class="kw">output</span> <span class="kw">wire</span> <span class="nu">rst_out_n</span>,    <span class="cm">// 安全复位输出 (低有效)</span>
+    <span class="kw">output</span> <span class="kw">wire</span> <span class="nu">err_out</span>       <span class="cm">// 故障指示</span>
+);
+
+    <span class="cm">// 窗口阈值 (基于32kHz: 10ms ±10%)</span>
+    <span class="kw">parameter</span> <span class="nu">PERIOD_MIN</span> <span class="op">=</span> <span class="nu">280</span>;  <span class="cm">// ~8.75ms</span>
+    <span class="kw">parameter</span> <span class="nu">PERIOD_MAX</span> <span class="op">=</span> <span class="nu">360</span>;  <span class="cm">// ~11.25ms</span>
+    <span class="kw">parameter</span> <span class="nu">PULSE_MIN</span>  <span class="op">=</span> <span class="nu">8</span>;    <span class="cm">// ~250us</span>
+    <span class="kw">parameter</span> <span class="nu">PULSE_MAX</span>  <span class="op">=</span> <span class="nu">40</span>;   <span class="cm">// ~1.25ms</span>
+
+    <span class="kw">reg</span> [<span class="nu">8</span><span class="op">:</span><span class="nu">0</span>] <span class="nu">cnt_period</span>;  <span class="cm">// 周期计数器 A</span>
+    <span class="kw">reg</span> [<span class="nu">5</span><span class="op">:</span><span class="nu">0</span>] <span class="nu">cnt_pulse</span>;   <span class="cm">// 脉宽计数器 B</span>
+    <span class="kw">reg</span>        <span class="nu">pwm_dly</span>;     <span class="cm">// 边沿检测</span>
+
+    <span class="kw">wire</span> <span class="nu">pwm_posedge</span> <span class="op">=</span>  <span class="nu">pwm_in</span> <span class="op">&amp;</span> <span class="op">!</span><span class="nu">pwm_dly</span>;
+    <span class="kw">wire</span> <span class="nu">pwm_negedge</span> <span class="op">=</span> <span class="op">!</span><span class="nu">pwm_in</span> <span class="op">&amp;</span>  <span class="nu">pwm_dly</span>;
+
+    <span class="cm">// 边沿采样 (同步到独立时钟域)</span>
+    <span class="kw">always</span> <span class="op">@</span>(<span class="kw">posedge</span> <span class="nu">clk_iso</span> <span class="kw">or negedge</span> <span class="nu">rst_n</span>) <span class="kw">begin</span>
+        <span class="kw">if</span> (<span class="op">!</span><span class="nu">rst_n</span>) <span class="nu">pwm_dly</span> <span class="op">&lt;=</span> <span class="nu">1'b0</span>;
+        <span class="kw">else</span>       <span class="nu">pwm_dly</span> <span class="op">&lt;=</span> <span class="nu">pwm_in</span>;
+    <span class="kw">end</span>
+
+    <span class="cm">// 双独立计数器：冗余交叉验证 (SM-02)</span>
+    <span class="kw">always</span> <span class="op">@</span>(<span class="kw">posedge</span> <span class="nu">clk_iso</span> <span class="kw">or negedge</span> <span class="nu">rst_n</span>) <span class="kw">begin</span>
+        <span class="kw">if</span> (<span class="op">!</span><span class="nu">rst_n</span>) <span class="kw">begin</span>
+            <span class="nu">cnt_period</span> <span class="op">&lt;=</span> <span class="nu">9'd0</span>;
+            <span class="nu">cnt_pulse</span>  <span class="op">&lt;=</span> <span class="nu">6'd0</span>;
+        <span class="kw">end</span> <span class="kw">else</span> <span class="kw">begin</span>
+            <span class="cm">// 计数器 A：测量周期</span>
+            <span class="kw">if</span> (<span class="nu">pwm_posedge</span>) <span class="nu">cnt_period</span> <span class="op">&lt;=</span> <span class="nu">9'd0</span>;
+            <span class="kw">else</span>             <span class="nu">cnt_period</span> <span class="op">&lt;=</span> <span class="nu">cnt_period</span> <span class="op">+</span> <span class="nu">1'b1</span>;
+
+            <span class="cm">// 计数器 B：测量脉宽</span>
+            <span class="kw">if</span> (<span class="nu">pwm_posedge</span>)      <span class="nu">cnt_pulse</span> <span class="op">&lt;=</span> <span class="nu">6'd0</span>;
+            <span class="kw">else if</span> (<span class="nu">pwm_negedge</span>) <span class="nu">cnt_pulse</span> <span class="op">&lt;=</span> <span class="nu">6'd0</span>;
+            <span class="kw">else</span>                  <span class="nu">cnt_pulse</span> <span class="op">&lt;=</span> <span class="nu">cnt_pulse</span> <span class="op">+</span> <span class="nu">1'b1</span>;
+        <span class="kw">end</span>
+    <span class="kw">end</span>
+
+    <span class="cm">// 窗口比较器 (双阈值判定)</span>
+    <span class="kw">wire</span> <span class="nu">period_ok</span> <span class="op">=</span> (<span class="nu">cnt_period</span> <span class="op">&gt;</span> <span class="nu">PERIOD_MIN</span>) <span class="op">&amp;&amp;</span> (<span class="nu">cnt_period</span> <span class="op">&lt;</span> <span class="nu">PERIOD_MAX</span>);
+    <span class="kw">wire</span> <span class="nu">pulse_ok</span>  <span class="op">=</span> (<span class="nu">cnt_pulse</span>  <span class="op">&gt;</span> <span class="nu">PULSE_MIN</span>)  <span class="op">&amp;&amp;</span> (<span class="nu">cnt_pulse</span>  <span class="op">&lt;</span> <span class="nu">PULSE_MAX</span>);
+
+    <span class="cm">// ★ 时钟失效检测：来自模拟时钟监视器的异步状态信号</span>
+    <span class="cm">// 实际芯片中，clk_alive 由模拟模块产生，不依赖 clk_iso</span>
+    <span class="kw">wire</span> <span class="nu">clk_alive</span> <span class="op">=</span> <span class="nu">1'b1</span>;  <span class="cm">// 占位符：实际由模拟时钟监视器驱动</span>
+
+    <span class="cm">// 安全输出：组合逻辑，时钟失效时异步强制进入安全状态</span>
+    <span class="kw">assign</span> <span class="nu">rst_out_n</span> <span class="op">=</span> <span class="nu">period_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">pulse_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">clk_alive</span>;
+    <span class="kw">assign</span> <span class="nu">err_out</span>   <span class="op">=</span> <span class="op">!</span>(<span class="nu">period_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">pulse_ok</span>);
+
+<span class="kw">endmodule</span></pre>
+    </div>
+  </section>
+
+  <!-- 7. Summary -->
+  <section id="summary">
+    <h2><span class="section-num">7</span>培训总结</h2>
+    <ul class="summary-list">
+      <li><strong>功能安全≠复杂：</strong>ASIL-B 可通过成熟的独立时钟 + 双通道冗余 + 自检组合实现，无需昂贵的锁步 CPU 或 TMR。</li>
+      <li><strong>独立性是关键：</strong>安全机制必须与功能系统（主 MCU）在时钟、电源、复位上保持物理隔离，避免共因失效。</li>
+      <li><strong>诊断覆盖率决定指标：</strong>SPFM/LFM 的达成不依赖"零故障"，而是依赖"故障能被检测到并进入安全状态"的比率。</li>
+      <li><strong>RTL 只是起点：</strong>完整的功能安全交付还需包含 FMEDA 报告、FTA、DFA（相关失效分析）、安全手册（Safety Manual）和集成指南。</li>
+      <li><strong>模拟精度是隐形成本：</strong>RC 振荡器的 PVT 偏差、时钟监视器的混合信号设计，往往是初学者最容易忽略的安全短板。</li>
+    </ul>
+  </section>
+
+  <!-- 8. Discussion -->
+  <section id="discussion">
+    <h2><span class="section-num" style="background: var(--secondary);">?</span>课后讨论</h2>
+    <p>以下两个问题是本案例的深层思考题，涉及功能安全设计中<strong>模拟精度</strong>与<strong>系统架构</strong>的关键权衡。建议你在学完主体内容后先独立思考，写下自己的判断依据，再点击卡片揭晓参考答案，验证你的分析是否完整。</p>
+
+    <div class="discussion-wrap">
+      <div class="deep-dive-grid">
+        <div class="deep-dive-card" onclick="openModal('modal-trim')">
+          <div class="deep-dive-title">🎯 思考 1：RC 振荡器需要做 Trim 吗？</div>
+          <div class="deep-dive-desc">窗口容差仅 ±12.5%，无修调 RC 的 PVT 偏差约 ±20%~±30%。不做 Trim 能过吗？</div>
+        </div>
+        <div class="deep-dive-card" onclick="openModal('modal-bor')">
+          <div class="deep-dive-title">🎯 思考 2：不做 BOR 能满足 ASIL-B 吗？</div>
+          <div class="deep-dive-desc">系统只有 MCU + 看门狗，本案例不集成 BOR。电源跌落时会发生什么？</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Modals -->
+<div class="modal-overlay" id="modal-rc" onclick="closeModalOutside(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modal-rc')">&times;</button>
+    <h3>🔍 车规 RC 振荡器的模拟设计要点</h3>
+
+    <h4>核心电路结构</h4>
+    <p>本案例采用<strong>电流镜偏置的弛豫振荡器（Relaxation Oscillator）</strong>：恒流源对电容充电，比较器检测电容电压达到上阈值后触发放电，循环产生 32kHz 方波。</p>
+
+    <div class="code-block">
+      <div class="code-header"><span class="code-title">典型拓扑（文字描述）</span></div>
+      <pre>I_ref --&gt; [充电开关] --&gt; C_osc --&gt; [比较器+] 与 V_upper/V_lower 比较
+                     |                |
+                     +--&lt; [放电开关] &lt;--+--&gt; 输出 clk_iso (32kHz)
+
+频率公式：f ≈ I_ref / (2 × C_osc × ΔV)</pre>
+    </div>
+
+    <h4>针对功能安全的五项修改</h4>
+
+    <p><strong>① 修调阵列（Trim Array）</strong></p>
+    <ul>
+      <li>电容或电阻采用二进制加权阵列，由熔丝或 EEPROM 控制</li>
+      <li>量产测试时测量频率，选择最接近目标 32kHz 的修调码</li>
+      <li>目标：将批次间偏差从 ±15%~20% 压缩到 <strong>±3%~±5%</strong></li>
+    </ul>
+
+    <p><strong>② 集成时钟监视器（Clock Monitor）</strong></p>
+    <ul>
+      <li>片内增加独立的 RC 延迟线 + 比较器，产生参考时间窗口 T_ref</li>
+      <li>主振荡器每个周期与 T_ref 比较，若连续 2~3 个周期未落在窗口内，输出 <code>clk_alive = 0</code></li>
+      <li>完全模拟实现，<strong>不依赖被监控时钟本身</strong></li>
+    </ul>
+
+    <p><strong>③ 物理隔离设计</strong></p>
+    <ul>
+      <li><strong>Deep N-Well</strong>：将模拟核心与数字衬底噪声隔离</li>
+      <li><strong>Guard Ring</strong>：防止闩锁（Latch-up）和寄生导通</li>
+      <li>振荡器版图远离数字开关信号和大电流驱动器</li>
+    </ul>
+
+    <p><strong>④ 故障安全偏置（Fail-Safe Bias）</strong></p>
+    <ul>
+      <li>偏置电路失效时，振荡器输出应<strong>冻结或归零</strong>，而非自由运行在错误频率</li>
+      <li>增加启动电路（Startup Circuit），确保上电时偏置点正确建立，避免"死锁"在多稳态</li>
+    </ul>
+
+    <p><strong>⑤ 电源抑制增强（PSRR）</strong></p>
+    <ul>
+      <li>恒流源采用 Cascode 结构提高输出阻抗</li>
+      <li>增加片上去耦电容（MOSCAP / MIMCAP）</li>
+      <li>目标：VDD ±10% 变化时，频率偏移 &lt; ±3%</li>
+    </ul>
+
+    <div class="modal-callout">
+      <strong>设计权衡提示：</strong>修调电路会增加约 100 门 + 测试时间成本。对于 ASIL-B 看门狗，这是必要的投入；若成本极度敏感，可考虑放宽窗口阈值到 ±25%（牺牲检测灵敏度），但需通过系统级分析接受漏检风险。
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-glitch" onclick="closeModalOutside(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modal-glitch')">&times;</button>
+    <h3>🔍 毛刺滤波器（Glitch Filter）的数字实现</h3>
+
+    <h4>为什么不用模拟 RC？</h4>
+    <p>模拟 RC 滤波器需要片内电阻电容，占用面积较大，且工艺漂移会导致滤波阈值不可控。对于 0.18μm 及以下车规工艺，<strong>数字去抖计数器</strong>是更优选择：面积仅约 30 门，阈值可配，且本身可被 POST 自检验证。</p>
+
+    <h4>核心原理</h4>
+    <p>输入信号必须<strong>连续 N 个时钟周期</strong>保持稳定，输出才会更新。对于 32kHz 时钟，N=4 对应约 125μs，足以滤除绝大多数电源/EMI 毛刺。</p>
+
+    <div class="code-block">
+      <div class="code-header"><span class="code-title">glitch_filter.v</span></div>
+      <pre><span class="kw">module</span> <span class="ty">glitch_filter</span> #(
+    <span class="kw">parameter</span> <span class="nu">FILTER_CNT</span> <span class="op">=</span> <span class="nu">4'd4</span>    <span class="cm">// 32kHz下 ≈ 125μs 窗口</span>
+)(
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">clk</span>,
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">rst_n</span>,
+    <span class="kw">input</span>  <span class="kw">wire</span> <span class="nu">din</span>,           <span class="cm">// 已在顶层同步到 clk 域</span>
+    <span class="kw">output</span> <span class="kw">reg</span>  <span class="nu">dout</span>
+);
+    <span class="kw">reg</span> [<span class="nu">3</span><span class="op">:</span><span class="nu">0</span>] <span class="nu">cnt</span>;
+    <span class="kw">reg</span>       <span class="nu">din_sync</span>;
+
+    <span class="kw">always</span> <span class="op">@</span>(<span class="kw">posedge</span> <span class="nu">clk</span> <span class="kw">or negedge</span> <span class="nu">rst_n</span>) <span class="kw">begin</span>
+        <span class="kw">if</span> (<span class="op">!</span><span class="nu">rst_n</span>) <span class="kw">begin</span>
+            <span class="nu">cnt</span>      <span class="op">&lt;=</span> <span class="nu">4'd0</span>;
+            <span class="nu">dout</span>     <span class="op">&lt;=</span> <span class="nu">1'b0</span>;
+            <span class="nu">din_sync</span> <span class="op">&lt;=</span> <span class="nu">1'b0</span>;
+        <span class="kw">end</span> <span class="kw">else</span> <span class="kw">begin</span>
+            <span class="nu">din_sync</span> <span class="op">&lt;=</span> <span class="nu">din</span>;
+            <span class="cm">// 当前采样与稳定输出一致：清零计数器</span>
+            <span class="kw">if</span> (<span class="nu">din_sync</span> <span class="op">==</span> <span class="nu">dout</span>)
+                <span class="nu">cnt</span> <span class="op">&lt;=</span> <span class="nu">4'd0</span>;
+            <span class="cm">// 不一致则累计，达到阈值后翻转输出</span>
+            <span class="kw">else if</span> (<span class="nu">cnt</span> <span class="op">&gt;=</span> <span class="nu">FILTER_CNT</span> <span class="op">-</span> <span class="nu">1</span>)
+                <span class="nu">dout</span> <span class="op">&lt;=</span> <span class="nu">din_sync</span>;
+            <span class="kw">else</span>
+                <span class="nu">cnt</span> <span class="op">&lt;=</span> <span class="nu">cnt</span> <span class="op">+</span> <span class="nu">1'b1</span>;
+        <span class="kw">end</span>
+    <span class="kw">end</span>
+<span class="kw">endmodule</span></pre>
+    </div>
+
+    <div class="modal-callout">
+      <strong>培训要点：</strong>此模块的安全优势在于纯数字、可综合、阈值可配。在 POST 阶段可通过注入快速翻转脉冲验证滤波器不会误输出。
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-clock" onclick="closeModalOutside(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modal-clock')">&times;</button>
+    <h3>🔍 混合信号设计：独立时钟失效检测</h3>
+
+    <h4>为什么不能纯数字检测时钟失效？</h4>
+    <p>数字状态机依赖时钟沿推进。当<strong>时钟本身停振</strong>时，<code>posedge</code> 永远不来，数字逻辑将冻结在最后状态，无法主动输出故障。因此时钟监视器必须是<strong>不依赖被监控时钟</strong>的模拟/异步电路。</p>
+
+    <h4>实际芯片中的混合信号方案</h4>
+    <ul>
+      <li>片内集成 <strong>RC 延迟线 + 比较器</strong>，或低频辅助振荡器</li>
+      <li>振荡器输出驱动 RC 充电，比较器检测电容电压是否在规定时间内达到阈值</li>
+      <li>若主时钟停振或偏移 &gt;±30%，<code>clk_alive</code> 在几 μs 内拉低</li>
+      <li><code>clk_alive</code> 是<strong>异步信号</strong>，直接连接到复位输出的<strong>组合逻辑</strong></li>
+    </ul>
+
+    <div class="code-block">
+      <div class="code-header"><span class="code-title">安全输出（含异步时钟失效处理）</span></div>
+      <pre><span class="cm">// clk_alive 由模拟时钟监视器产生，不依赖 clk_iso</span>
+<span class="cm">// 当时钟停振时，即使 clk_iso 消失，组合逻辑输出仍会确定为低</span>
+
+<span class="kw">assign</span> <span class="nu">rst_out_n</span> <span class="op">=</span> <span class="nu">period_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">pulse_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">clk_alive</span>;
+<span class="kw">assign</span> <span class="nu">err_out</span>   <span class="op">=</span> <span class="op">!</span>(<span class="nu">period_ok</span> <span class="op">&amp;&amp;</span> <span class="nu">pulse_ok</span>) <span class="op">||</span> <span class="op">!</span><span class="nu">clk_alive</span>;</pre>
+    </div>
+
+    <h4>故障安全原则（Fail-Safe）</h4>
+    <p>时钟监视器自身也必须满足故障安全：若监视器本身失效（如比较器阈值漂移），其输出应<strong>默认为 0</strong>（即报告时钟失效），而不是 stuck-at-1（隐瞒故障）。</p>
+
+    <div class="modal-callout">
+      <strong>培训要点：</strong>ASIL-B 芯片的达成往往是 70% 数字诊断 + 30% 模拟监控的组合。数字负责同步故障（计数器、比较器），模拟负责异步兜底（时钟停振、上电时序）。
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-trim" onclick="closeModalOutside(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modal-trim')">&times;</button>
+    <h3>🎯 参考答案：RC 振荡器是否需要 Trim？</h3>
+
+    <div class="modal-answer">需要做 Trim。不做 Trim 有系统性风险，可能导致误复位或漏检。</div>
+
+    <h4>定量分析：你的窗口有多宽？</h4>
+    <p>本案例窗口阈值基于标称 32kHz：</p>
+    <ul>
+      <li>PERIOD_MIN = 280（~8.75 ms），PERIOD_MAX = 360（~11.25 ms）</li>
+      <li>标称中心 = 320（~10.00 ms）</li>
+      <li><strong>可用容差仅 ±40 counts = ±12.5%</strong></li>
+    </ul>
+
+    <h4>无 Trim 时的 PVT 偏差</h4>
+    <div class="table-wrap">
+      <table>
+        <tr><th>偏差来源</th><th>典型值</th></tr>
+        <tr><td>工艺角（wafer-to-wafer）</td><td>±15% ~ ±20%</td></tr>
+        <tr><td>温度（-40°C ~ 150°C）</td><td>±10% ~ ±15%</td></tr>
+        <tr><td>电压（VDD ±10%）</td><td>±5% ~ ±10%</td></tr>
+        <tr><td><strong>最坏情况总偏差</strong></td><td><strong>±20% ~ ±30%</strong></td></tr>
+      </table>
+    </div>
+
+    <h4>三种失效场景</h4>
+    <p><strong>场景 A：RC 偏快 +20%（实际 38.4kHz）</strong></p>
+    <ul><li>主 MCU 正常 10ms 心跳 → 计数器数到 384 → 384 &gt; 360 → <strong>误复位（假阳性）</strong></li></ul>
+
+    <p><strong>场景 B：RC 偏慢 -20%（实际 25.6kHz）</strong></p>
+    <ul><li>主 MCU 正常 10ms 心跳 → 计数器数到 256 → 256 &lt; 280 → <strong>误复位（假阳性）</strong></li></ul>
+
+    <p><strong>场景 C：RC 偏慢 + 主 MCU 轻度死机（12ms 才喂狗）</strong></p>
+    <ul><li>按 25.6kHz 计数 = 307 → 307 仍在 280~360 窗口内 → <strong>漏检故障（假阴性，最危险）</strong></li></ul>
+
+    <h4>解决方案对比</h4>
+    <div class="table-wrap">
+      <table>
+        <tr><th>方案</th><th>做法</th><th>代价</th></tr>
+        <tr><td><strong>A. 做 Trim（推荐）</strong></td><td>熔丝修调至 ±3~5%</td><td>~100 门 + 测试时间</td></tr>
+        <tr><td>B. 放宽窗口</td><td>PERIOD_MIN=240, MAX=400（±25%）</td><td>检测灵敏度下降，可能漏检</td></tr>
+        <tr><td>C. 比率型架构</td><td>用同一 RC 产生参考与计数时钟</td><td>架构复杂，不适合入门案例</td></tr>
+      </table>
+    </div>
+
+    <div class="modal-callout">
+      <strong>一句话总结：</strong>不做 Trim 时，±20% 的批次间偏差会直接吃光 ±12.5% 的窗口余量。这不是数字逻辑 bug，而是<strong>模拟精度与功能安全指标的硬碰硬</strong>——要么修调振荡器，要么放宽窗口牺牲灵敏度。
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-bor" onclick="closeModalOutside(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modal-bor')">&times;</button>
+    <h3>🎯 参考答案：没有 BOR 能满足 ASIL-B 吗？</h3>
+
+    <div class="modal-answer">大概率不满足。电源跌落是看门狗与 MCU 的共因失效，没有 BOR 时存在"双失效盲区"。</div>
+
+    <h4>双失效盲区（Dead Zone）</h4>
+    <p>假设共享 3.3V 电源，无 BOR：</p>
+    <div class="table-wrap">
+      <table>
+        <tr><th>电压区间</th><th>MCU 状态</th><th>看门狗状态</th><th>结果</th></tr>
+        <tr><td>3.3V ~ 2.4V</td><td>正常/轻微异常</td><td>正常</td><td>可接受</td></tr>
+        <tr><td style="color: var(--danger);"><strong>2.4V ~ 1.8V</strong></td><td style="color: var(--danger);">仍在跑飞</td><td style="color: var(--danger);">已失效</td><td style="color: var(--danger);"><strong>盲区：无法复位 MCU</strong></td></tr>
+        <tr><td>&lt; 1.8V</td><td>死机</td><td>死机</td><td>状态不确定</td></tr>
+      </table>
+    </div>
+
+    <h4>FMEDA 角度</h4>
+    <p>假设系统总失效率 λ = 100 FIT，电源相关故障占 15 FIT：</p>
+    <ul>
+      <li><strong>有 BOR</strong>：13.5 FIT 被检测 → 安全状态，残余 ~1.5 FIT，SPFM ≈ 92% ✅</li>
+      <li><strong>无 BOR</strong>：15 FIT 大部分成为未被检测的单点故障，残余 ~8 FIT，SPFM ≈ 85% ❌</li>
+    </ul>
+
+    <h4>常见误解的反驳</h4>
+    <p><strong>误解 1："MCU 自带 BOR 就够了"</strong></p>
+    <ul><li>MCU BOR 只能保护 MCU 自身。看门狗的失效阈值可能与 MCU 不一致，中间存在覆盖盲区。且看门狗作为 SEooC，不能把安全责任推给主芯片。</li></ul>
+
+    <p><strong>误解 2："时钟失效检测能覆盖电源故障"</strong></p>
+    <ul><li>不能。时钟监视器本身也是模拟电路，电源跌落到一定程度后，监视器会先失效或同时失效。</li></ul>
+
+    <p><strong>误解 3："POST 能覆盖电源瞬态跌落"</strong></p>
+    <ul><li>不能。POST 只在启动时运行一次，无法覆盖运行中的电源波动。</li></ul>
+
+    <h4>什么情况下可以没有 BOR？</h4>
+    <ul>
+      <li>系统已有外部 PMIC 提供精密 BOR，且响应速度 &lt; 1ms</li>
+      <li>看门狗与 MCU 严格同电源轨，且已通过系统级分析证明无盲区</li>
+      <li>消费级/工业级非安全应用，成本优先</li>
+    </ul>
+
+    <div class="modal-callout">
+      <strong>一句话总结：</strong>看门狗作为独立安全元件（SEooC），不能把自身可靠性建立在"另一个芯片会保护我"的假设上。没有 BOR，电源跌落就是共因失效导致的<strong>双点暴露</strong>，SPFM 很难过 90%。
+    </div>
+  </div>
+</div>
+
+<footer>
+  <p>ISO 26262 芯片级功能安全培训案例 · 独立安全看门狗设计 · V5</p>
+  <p style="margin-top: 8px; font-size: 0.8rem;">内容基于 ISO 26262-5:2018 / ISO 26262-11:2018 要求简化编制，仅供教学参考</p>
+</footer>
+
+<script>
+  // Password protection
+  const CORRECT_PASSWORD = 'Hiview';
+
+  function checkPassword() {
+    const input = document.getElementById('pwd-input').value;
+    const error = document.getElementById('pwd-error');
+    const gate = document.getElementById('password-gate');
+    if (input === CORRECT_PASSWORD) {
+      gate.style.opacity = '0';
+      gate.style.transition = 'opacity 0.5s ease';
+      setTimeout(() => { gate.style.display = 'none'; }, 500);
+      localStorage.setItem('watchdog_v5_auth', 'true');
+    } else {
+      error.style.display = 'block';
+      document.getElementById('pwd-input').value = '';
+      document.getElementById('pwd-input').focus();
+    }
+  }
+
+  if (localStorage.getItem('watchdog_v5_auth') === 'true') {
+    document.getElementById('password-gate').style.display = 'none';
+  }
+
+  // Navigation active state on scroll
+  const sections = document.querySelectorAll('section');
+  const navLinks = document.querySelectorAll('.nav-inner a');
+
+  window.addEventListener('scroll', () => {
+    let current = '';
+    sections.forEach(section => {
+      const sectionTop = section.offsetTop;
+      if (scrollY >= sectionTop - 100) current = section.getAttribute('id');
+    });
+
+    navLinks.forEach(link => {
+      link.classList.toggle('active', link.getAttribute('href') === '#' + current);
+    });
+  });
+
+  // FMEDA gauge animation
+  const gaugeSpfm = document.getElementById('gauge-spfm');
+  const gaugeLfm = document.getElementById('gauge-lfm');
+  const valSpfm = document.getElementById('val-spfm');
+  const valLfm = document.getElementById('val-lfm');
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        setTimeout(() => {
+          gaugeSpfm.style.setProperty('--p', '92%');
+          gaugeLfm.style.setProperty('--p', '83%');
+          animateValue(valSpfm, 0, 92, 1000, '%');
+          animateValue(valLfm, 0, 83, 1000, '%');
+        }, 200);
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.5 });
+
+  observer.observe(gaugeSpfm);
+
+  function animateValue(obj, start, end, duration, suffix) {
+    let startTimestamp = null;
+    const step = (timestamp) => {
+      if (!startTimestamp) startTimestamp = timestamp;
+      const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+      obj.innerHTML = Math.floor(progress * (end - start) + start) + suffix;
+      if (progress < 1) window.requestAnimationFrame(step);
+    };
+    window.requestAnimationFrame(step);
+  }
+
+  // Copy code button
+  function copyCode() {
+    const code = document.getElementById('code-content').innerText;
+    navigator.clipboard.writeText(code).then(() => {
+      const btn = document.querySelector('.code-copy');
+      btn.textContent = '已复制';
+      setTimeout(() => btn.textContent = '复制', 2000);
+    });
+  }
+
+  // Modal functions
+  function openModal(id) {
+    document.getElementById(id).classList.add('active');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+    document.body.classList.remove('modal-open');
+  }
+
+  function closeModalOutside(event) {
+    if (event.target === event.currentTarget) {
+      closeModal(event.currentTarget.id);
+    }
+  }
+
+  // Close modal on Escape key
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay.active').forEach(modal => {
+        closeModal(modal.id);
+      });
+    }
+  });
+</script>
+
+</body>
+</html>
